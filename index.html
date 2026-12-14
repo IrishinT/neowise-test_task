@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Входящие заявки</title>
+  <style>
+    body { max-width: 40rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; }
+    textarea { box-sizing: border-box; display: block; width: 100%; margin: .5rem 0; padding: .5rem; font: inherit; }
+    button { padding: .5rem 1rem; font: inherit; background: #184bb4; color: white; border: 0; border-radius: .4rem; cursor: pointer; }
+    button:disabled { opacity: .65; cursor: wait; }
+    #result { white-space: pre-wrap; overflow-wrap: anywhere; }
+    #result:not(:empty) { margin-top: 1.5rem; padding: 1rem; background: #eef4ff; border-radius: .4rem; }
+  </style>
+</head>
+<body>
+  <h1>Входящие заявки</h1>
+  <form>
+    <label for="message">Текст заявки</label>
+    <textarea id="message" rows="4"></textarea>
+    <button type="submit">Разобрать заявку</button>
+  </form>
+  <div id="result" role="status" aria-atomic="true"></div>
+  <script type="module">
+    const form = document.querySelector("form");
+    const result = document.querySelector("#result");
+    const message = document.querySelector("#message");
+    const button = form.querySelector("button");
+    const topics = { delivery: "Доставка", pricing: "Стоимость", other: "Другое" };
+    const manual = "Не удалось подготовить черновик. Разберите заявку вручную.";
+    const invalid = "Введите текст заявки.";
+
+    message.addEventListener("input", () => {
+      result.textContent = "";
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const text = message.value.trim();
+      if (!text) {
+        result.textContent = invalid;
+        message.focus();
+        return;
+      }
+
+      button.disabled = true;
+      message.readOnly = true;
+      result.textContent = "Разбираем заявку…";
+      try {
+        const reply = await fetch("/api/triage", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+          signal: AbortSignal.timeout(5000),
+        });
+        const data = await reply.json();
+        if (reply.ok && data.status === "ready") {
+          result.textContent = `Тема: ${topics[data.topic]}\n\nЧерновик ответа\n${data.draft}`;
+        } else {
+          result.textContent = data.status === "invalid_input" ? invalid : manual;
+        }
+      } catch {
+        result.textContent = manual;
+      } finally {
+        message.readOnly = false;
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
